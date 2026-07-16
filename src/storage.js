@@ -1,23 +1,52 @@
-// Storage adapter.
-// Default: localStorage — works for a demo on ONE device/browser.
-// For true two-device co-login, swap these two functions for a shared
-// backend (Supabase table, Firebase, or any key-value API) keeping the
-// same async get/set signatures. See README "Real two-party sync".
+// ——— Supabase storage adapter ———
+// Two environment variables required (add to Vercel + .env.local):
+//   VITE_SUPABASE_URL      e.g. https://xxxx.supabase.co
+//   VITE_SUPABASE_ANON_KEY your project's public anon key
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+async function sb(method, key, body) {
+  const url = `${supabaseUrl}/rest/v1/journey_store${method === "GET" ? `?key=eq.${encodeURIComponent(key)}&select=value` : ""}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      apikey: supabaseKey,
+      Authorization: `Bearer ${supabaseKey}`,
+      "Content-Type": "application/json",
+      Prefer: method === "POST" ? "resolution=merge-duplicates,return=minimal" : undefined,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return res;
+}
 
 export async function sGet(key) {
   try {
-    const v = localStorage.getItem(key);
-    return v ? JSON.parse(v) : null;
+    if (!supabaseUrl) return localGet(key);
+    const res = await sb("GET", key);
+    if (!res.ok) return null;
+    const rows = await res.json();
+    return rows?.[0]?.value ?? null;
   } catch {
-    return null;
+    return localGet(key);
   }
 }
 
 export async function sSet(key, val) {
   try {
-    localStorage.setItem(key, JSON.stringify(val));
-    return true;
+    if (!supabaseUrl) return localSet(key, val);
+    const res = await sb("POST", key, { key, value: val, updated_at: new Date().toISOString() });
+    return res.ok || res.status === 201;
   } catch {
-    return false;
+    return localSet(key, val);
   }
+}
+
+// Fallback to localStorage when Supabase isn't configured (local dev)
+function localGet(key) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+function localSet(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; }
 }

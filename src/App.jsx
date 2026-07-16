@@ -352,20 +352,11 @@ Rules: Stay strictly neutral — never take sides. Reframe blame into interests 
         else merged.push({ ...m });
       });
 
-      const apiKey = import.meta.env.VITE_ANTHROPIC_API_KEY;
-      if (!apiKey) {
-        await postMessage("mediator", "Mediator", "The mediator isn't configured yet — add VITE_ANTHROPIC_API_KEY to a .env file (see README). For production, route this call through a small serverless proxy instead of the browser.");
-        setThinking(false); return;
-      }
-      const res = await fetch("https://api.anthropic.com/v1/messages", {
+      // Calls our own serverless proxy (api/chat.js) — API key never touches the browser
+      const res = await fetch("/api/chat", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-          "anthropic-dangerous-direct-browser-access": "true",
-        },
-        body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 1000, system, messages: merged }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ system, messages: merged }),
       });
       const data = await res.json();
       const text = (data.content || []).filter((x) => x.type === "text").map((x) => x.text).join("\n").trim();
