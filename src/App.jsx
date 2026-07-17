@@ -359,8 +359,8 @@ Rules: Stay strictly neutral — never take sides. Reframe blame into interests 
         body: JSON.stringify({ system, messages: merged }),
       });
       const data = await res.json();
-      const text = (data.content || []).filter((x) => x.type === "text").map((x) => x.text).join("\n").trim();
-      await postMessage("mediator", "Mediator", text || "I wasn't able to respond just now — try again in a moment.");
+      const text = data.text || data.error || "I wasn't able to respond just now — try again in a moment.";
+      await postMessage("mediator", "Mediator", text);
     } catch {
       await postMessage("mediator", "Mediator", "I hit a connection issue — please try again.");
     } finally { setThinking(false); }

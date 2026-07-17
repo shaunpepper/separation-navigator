@@ -8,21 +8,26 @@ export default async function handler(req, res) {
   const { system, messages } = req.body || {};
   if (!system || !messages) return res.status(400).json({ error: "Missing system or messages" });
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return res.status(500).json({ error: "ANTHROPIC_API_KEY not set on server" });
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) return res.status(500).json({ error: "GROQ_API_KEY not set on server" });
 
   try {
-    const upstream = await fetch("https://api.anthropic.com/v1/messages", {
+    // Groq uses OpenAI-compatible format — system message goes inside messages array
+    const upstream = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
+        "Authorization": `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({ model: "claude-sonnet-4-6", max_tokens: 1000, system, messages }),
+      body: JSON.stringify({
+        model: "llama-3.3-70b-versatile",
+        max_tokens: 1000,
+        messages: [{ role: "system", content: system }, ...messages],
+      }),
     });
     const data = await upstream.json();
-    return res.status(upstream.status).json(data);
+    const text = data.choices?.[0]?.message?.content?.trim() || "I wasn't able to respond just now — try again.";
+    return res.status(200).json({ text });
   } catch (err) {
     return res.status(500).json({ error: "Failed to reach AI service" });
   }
